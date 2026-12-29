@@ -25,6 +25,7 @@ this script only routes and tallies.
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import sys
 from pathlib import Path
@@ -130,6 +131,34 @@ def cmd_panel(args) -> int:
     return 0
 
 
+def _markdown(value: str) -> str:
+    """Keep each field on one line, including in a Markdown table."""
+    text = html.escape(str(value), quote=False).replace("|", "&#124;")
+    return "<br>".join(text.splitlines())
+
+
+def _print_consultation(result, context):
+    decision = context.get("topic") or context.get("decision") or "Not provided"
+    panel = context.get("decision_type") or context.get("panel")
+    if not panel:
+        panel = ", ".join(str(m["member"]) for m in result["members"])
+    print("# Board consultation\n")
+    print(f"**Decision:** {_markdown(decision)}\n")
+    print(f"**Panel:** {_markdown(panel)}\n")
+    print(f"**Overall verdict:** {result['overall']} (confidence {result['confidence']:.2f})\n")
+    print("| Member | Verdict | Confidence | Reasoning |")
+    print("| --- | --- | ---: | --- |")
+    for m in result["members"]:
+        print(f"| {_markdown(m['member'])} | {m['verdict']} | "
+              f"{m['confidence']:.2f} | {_markdown(m['reasoning'])} |")
+    for title, items in [("Key risks", result["key_risks"]),
+                         ("Conditions to revisit", result["key_conditions"])]:
+        if items:
+            print(f"\n## {title}\n")
+            for item in items:
+                print(f"- {_markdown(item)}")
+
+
 def cmd_aggregate(args) -> int:
     raw = Path(args.file).read_text() if args.file else sys.stdin.read()
     try:
@@ -137,7 +166,8 @@ def cmd_aggregate(args) -> int:
     except json.JSONDecodeError as exc:
         print(f"error: input is not valid JSON: {exc}", file=sys.stderr)
         return 2
-    if isinstance(verdicts, dict) and "verdicts" in verdicts:
+    context = verdicts if isinstance(verdicts, dict) else {}
+    if "verdicts" in context:
         verdicts = verdicts["verdicts"]
     if not isinstance(verdicts, list) or not verdicts:
         print("error: expected a non-empty JSON array of verdict objects", file=sys.stderr)
@@ -151,6 +181,9 @@ def cmd_aggregate(args) -> int:
 
     if args.format == "json":
         print(json.dumps(result, indent=2))
+        return 0
+    if args.format == "markdown":
+        _print_consultation(result, context)
         return 0
 
     print(f"# Board verdict: {result['overall']}  (confidence {result['confidence']})\n")
@@ -261,7 +294,8 @@ def main(argv: list[str] | None = None) -> int:
 
     p_agg = sub.add_parser("aggregate", help="Combine member verdicts into a board verdict.")
     p_agg.add_argument("--file", help="Path to a JSON array of verdicts (default: stdin).")
-    p_agg.add_argument("--format", "-f", choices=["md", "json"], default="md")
+    p_agg.add_argument("--format", "-f", choices=["md", "markdown", "json"], default="md",
+                       help="md (summary), markdown (full report), or json")
 
     args = parser.parse_args(argv)
     return {"roster": cmd_roster, "panel": cmd_panel, "aggregate": cmd_aggregate}[args.command](args)

@@ -105,9 +105,19 @@ python3 scripts/board.py panel --decision venture --topic "Launch a paid tier in
 # 3. Aggregate the verdicts into the board's call
 python3 scripts/board.py aggregate --file verdicts.json
 
+# Export the full consultation with a per-member table
+python3 scripts/board.py aggregate --file verdicts.json --format markdown
+
 # List every archetype
 python3 scripts/board.py roster
 ```
+
+For the full report you can include the panel's `topic` and `decision_type`
+alongside the votes, e.g. `{"topic": "Ship?", "decision_type": "venture",
+"verdicts": [{"member": "strategist", "verdict": "PROCEED", "confidence": 0.8}]}`.
+A plain verdict array also works: the report lists the voting members as
+the panel and marks the decision as not provided. The default `md` summary
+and `json` output are unchanged.
 
 ## Customize
 

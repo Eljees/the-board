@@ -146,3 +146,30 @@ def test_cli_aggregate_stdin(capsys, monkeypatch):
     assert board.main(["aggregate", "--format", "json"]) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["overall"] == "BLOCK"
+
+
+def test_markdown_consultation(tmp_path, capsys):
+    votes = [_v("proceed", member="a"), _v("block", 0.6, "b", "Delay", "Run a pilot")]
+    votes[1]["reasoning"] = "One | two\n<later>"
+    path = tmp_path / "consultation.json"
+    path.write_text(json.dumps({"topic": "Ship?", "decision_type": "venture", "verdicts": votes}))
+    assert board.main(["aggregate", "--file", str(path), "--format", "markdown"]) == 0
+    report = capsys.readouterr().out
+    assert "**Decision:** Ship?" in report
+    assert "**Panel:** venture" in report
+    assert "**Overall verdict:** BLOCK (confidence 0.70)" in report
+    assert "| a | PROCEED | 0.80 | r |" in report
+    assert "| b | BLOCK | 0.60 | One &#124; two<br>&lt;later&gt; |" in report
+    assert "## Key risks\n\n- Delay" in report
+    assert "## Conditions to revisit\n\n- Run a pilot" in report
+
+
+def test_markdown_plain_array(capsys, monkeypatch):
+    payload = json.dumps([_v("PROCEED", member="a")])
+    monkeypatch.setattr("sys.stdin", __import__("io").StringIO(payload))
+    assert board.main(["aggregate", "-f", "markdown"]) == 0
+    report = capsys.readouterr().out
+    assert "**Decision:** Not provided" in report
+    assert "**Panel:** a" in report
+    assert "Key risks" not in report
+    assert "Conditions to revisit" not in report
